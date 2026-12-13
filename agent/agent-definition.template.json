@@ -1,0 +1,34 @@
+{
+  "_comment": "Plantilla para manage_agents(action=create) del MCP de Copilot Studio (harness nuevo). Sustituye los marcadores <...>, pega instructions desde instrucciones.md y content de cada skill desde skills/*.md.",
+  "definition": {
+    "displayName": "Oráculo de negocio",
+    "instructions": "<contenido de agent/instrucciones.md>",
+    "greetingText": "Hola, soy Oráculo. Consulto en directo el ERP de proyectos y el Data Warehouse en Oracle: negocio, proyectos, clientes y pipeline comercial. ¿Por dónde empezamos?",
+    "conversationStarters": [
+      { "title": "¿Cómo va el negocio?", "text": "¿Cómo va el negocio?" },
+      { "title": "Analiza el proyecto de ticketing", "text": "Analiza el proyecto de ticketing" },
+      { "title": "Revisa el mercado de Defensa", "text": "Revisa el mercado de Defensa" },
+      { "title": "Prepara el comité del proyecto de ticketing", "text": "Prepara el comité del proyecto de ticketing" },
+      { "title": "Prepara la reunión con Ferrovías Ibéricas", "text": "Prepara la reunión con Ferrovías Ibéricas" },
+      { "title": "Resuelve la alerta HIT-005: plan de recuperación aprobado con el proveedor, nueva fecha 20/12", "text": "Resuelve la alerta HIT-005: plan de recuperación aprobado con el proveedor, nueva fecha 20/12" },
+      { "title": "Añade una nota al proyecto PRY-001: comité con la autoridad aeronáutica el jueves", "text": "Añade una nota al proyecto PRY-001: comité con la autoridad aeronáutica el jueves" }
+    ],
+    "tools": [
+      {
+        "name": "oracle-business-mcp",
+        "displayName": "Oracle Business (MCP)",
+        "description": "Oracle (ERP de proyectos FIN_OP y Data Warehouse FIN_DW) con datos ficticios: panel de negocio, ficha de proyecto con tendencia y cruce, cuenta de cliente, pipeline comercial y verificación de conexión. Dos escrituras auditadas con confirmación. Cada herramienta devuelve un panel interactivo completo.",
+        "kind": "McpTool",
+        "connectorId": "<CONNECTOR_ID devuelto por 03-crear-conector.ps1>",
+        "operationId": "InvokeMCP",
+        "connectionReference": "<CONNECTION_REFERENCE>",
+        "authMode": "Maker"
+      },
+      { "name": "preparar-comite", "displayName": "Preparar comité de proyecto", "kind": "InlineAgentSkill", "content": "<skills/preparar-comite.md>" },
+      { "name": "revision-cuenta", "displayName": "Revisión de cuenta comercial", "kind": "InlineAgentSkill", "content": "<skills/revision-cuenta.md>" },
+      { "name": "revision-mercado", "displayName": "Revisión de mercado", "kind": "InlineAgentSkill", "content": "<skills/revision-mercado.md>" },
+      { "name": "gestion-alertas", "displayName": "Gestión de alertas y notas", "kind": "InlineAgentSkill", "content": "<skills/gestion-alertas.md>" }
+    ],
+    "knowledgeSources": []
+  }
+}
