@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=https://aka.ms/m365-agents-toolkits/v1.12/yaml.schema.json
+version: v1.12
+
+environmentFolderPath: ./env
+
+provision:
+  # Registers the plugin app in the Developer Portal (gives the manifest its id).
+  - uses: teamsApp/create
+    with:
+      name: Oracle${{APP_NAME_SUFFIX}}
+    writeToEnvironmentFile:
+      teamsAppId: TEAMS_APP_ID
+
+  # Microsoft Entra SSO registration in the Enterprise token store (no secrets).
+  # Cowork connectors don't support API keys, so the MCP server validates Entra tokens.
+  - uses: oauth/register
+    with:
+      name: oracle-negocio-sso
+      flow: authorizationCode
+      appId: ${{TEAMS_APP_ID}}
+      clientId: ${{ENTRA_API_CLIENT_ID}}
+      identityProvider: MicrosoftEntra
+      baseUrl: ${{ORACLE_MCP_URL}}
+      applicableToApps: SpecificApp
+      targetAudience: HomeTenant
+    writeToEnvironmentFile:
+      configurationId: ORACLE_SSO_CONFIG_ID
+      applicationIdUri: ORACLE_SSO_APP_ID_URI
+
+  - uses: teamsApp/zipAppPackage
+    with:
+      manifestPath: ./appPackage/manifest.json
+      outputZipPath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+      outputFolder: ./appPackage/build
+
+  - uses: teamsApp/validateAppPackage
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+
+  - uses: teamsApp/update
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+
+  # Sideloads the plugin for the signed-in user (personal scope).
+  - uses: copilotAgent/publish
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+      scope: personal
+    writeToEnvironmentFile:
+      titleId: M365_TITLE_ID
+      appId: M365_APP_ID
+      shareLink: SHARE_LINK
+projectId: b0d2837e-ef49-443b-8bb0-1898e74d6e6d

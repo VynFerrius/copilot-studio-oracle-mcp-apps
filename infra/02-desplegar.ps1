@@ -16,7 +16,11 @@ param(
     [int]$ExpiryHours = 48,
     [string]$StateDir = "$HOME/.oracle-mcp-demo",
     [switch]$UpdateOnly,
-    [switch]$Reseed
+    [switch]$Reseed,
+    # Optional Microsoft Entra ID settings (Copilot Cowork plugin). Without them, only the API key is accepted.
+    [string]$EntraTenantId,
+    [string]$EntraClientId,
+    [string]$EntraSsoAppIdUri
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
@@ -51,10 +55,14 @@ if ($LASTEXITCODE -ne 0) { throw "No se pudo empaquetar." }
 $payload = [Convert]::ToBase64String([IO.File]::ReadAllBytes($archive))
 Remove-Item $archive
 
+$entraEnv = if ($EntraTenantId -and $EntraClientId) {
+    "ENTRA_TENANT_ID=$EntraTenantId`nENTRA_CLIENT_ID=$EntraClientId`nENTRA_SCOPE=oracle.access`nPUBLIC_MCP_URL=https://$Fqdn/mcp`n" +
+    $(if ($EntraSsoAppIdUri) { "ENTRA_SSO_APP_ID_URI=$EntraSsoAppIdUri`n" } else { "" })
+} else { "" }
 $files = @{
     "secrets.env" = "OP_PASSWORD=$(Reveal 'OP_PASSWORD')`nDW_PASSWORD=$(Reveal 'DW_PASSWORD')`nDB_PASSWORD=$(Reveal 'DB_PASSWORD')`nWRITER_PASSWORD=$(Reveal 'WRITER_PASSWORD')`nDEMO_HOST=$Fqdn`n"
     "oracle.env"  = "ORACLE_PWD=$(Reveal 'ADMIN_PASSWORD')`nORACLE_CHARACTERSET=AL32UTF8`n"
-    "api.env"     = "DB_PASSWORD=$(Reveal 'DB_PASSWORD')`nDB_WRITER_PASSWORD=$(Reveal 'WRITER_PASSWORD')`nAPI_PASSWORD=$(Reveal 'API_PASSWORD')`nDB_CONNECT_STRING=oracle-finance:1521/FREEPDB1`n"
+    "api.env"     = "DB_PASSWORD=$(Reveal 'DB_PASSWORD')`nDB_WRITER_PASSWORD=$(Reveal 'WRITER_PASSWORD')`nAPI_PASSWORD=$(Reveal 'API_PASSWORD')`n    DB_CONNECT_STRING=oracle-finance:1521/FREEPDB1`n$entraEnv"
 }
 $script = "set -euo pipefail`numask 077`ninstall -d -m 700 /opt/oracle-finance`n"
 $script += "printf '%s' '$payload' | base64 -d | tar -xz -C /opt/oracle-finance`n"

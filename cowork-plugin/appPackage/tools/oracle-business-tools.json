@@ -1,0 +1,175 @@
+{
+  "tools": [
+    {
+      "name": "panel_negocio",
+      "description": "LECTURA. Panel ejecutivo del negocio en Oracle: ingresos reconocidos, margen, cartera pendiente, cobros, proyectos en riesgo (semáforo), reparto por mercado y pipeline ponderado. Úsala para preguntas generales: cómo va el negocio, qué reviso hoy, qué proyectos están en riesgo. Devuelve un panel interactivo completo: es la ÚNICA herramienta que necesitas para esta pregunta.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "ficha_proyecto",
+      "description": "LECTURA. Ficha completa de UN proyecto: presupuesto, avance frente a coste, margen, facturación y cobro, hitos y alertas, notas de seguimiento, tendencia mensual del Data Warehouse y cruce operacional frente a Data Warehouse. Acepta el identificador (PRY-002) o parte del nombre (ticketing). Úsala también para preguntas de tendencia, histórico o cruce de un proyecto. Devuelve un panel interactivo completo: es la ÚNICA herramienta que necesitas para esta pregunta.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "proyecto": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80,
+            "description": "Identificador PRY-001 o parte del nombre del proyecto."
+          }
+        },
+        "required": [
+          "proyecto"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "ficha_cliente",
+      "description": "LECTURA. Visión de cuenta de UN cliente: proyectos en curso con su semáforo, importe contratado, margen y oportunidades comerciales abiertas. Acepta el identificador (CLI-002) o parte del nombre (Ferrovías). Devuelve un panel interactivo completo: es la ÚNICA herramienta que necesitas para esta pregunta.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cliente": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80,
+            "description": "Identificador CLI-001 o parte del nombre del cliente."
+          }
+        },
+        "required": [
+          "cliente"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "pipeline_ventas",
+      "description": "LECTURA. Pipeline comercial: oportunidades por fase (Cualificación, Propuesta, Negociación, Ganada), importe total y ponderado por probabilidad, y principales oportunidades. Filtro opcional por mercado. Devuelve un panel interactivo completo: es la ÚNICA herramienta que necesitas para esta pregunta.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mercado": {
+            "description": "Mercado opcional para filtrar.",
+            "type": "string",
+            "enum": [
+              "Transporte",
+              "Defensa",
+              "Energía",
+              "Administración Pública"
+            ]
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comprobar_oracle",
+      "description": "LECTURA. Comprueba la conexión real con Oracle y muestra la versión y el volumen de datos. No simula la respuesta. Devuelve un panel interactivo completo: es la ÚNICA herramienta que necesitas para esta pregunta.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "registrar_nota",
+      "description": "ESCRITURA en Oracle (FIN_OP.NOTAS). Añade una nota de seguimiento a un proyecto. Antes de llamarla muestra el proyecto y el texto exactos y pide confirmación; llama solo tras un sí explícito. Queda auditada con autor y fecha y devuelve la ficha actualizada.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "proyectoId": {
+            "type": "string",
+            "pattern": "^PRY-\\d{3}$",
+            "description": "Identificador del proyecto, por ejemplo PRY-002."
+          },
+          "texto": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Texto literal de la nota."
+          },
+          "confirmado": {
+            "type": "boolean",
+            "description": "true SOLO después de que el usuario haya confirmado explícitamente esta escritura."
+          }
+        },
+        "required": [
+          "proyectoId",
+          "texto",
+          "confirmado"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "resolver_alerta",
+      "description": "ESCRITURA en Oracle (FIN_OP.HITOS). Marca como resuelta la alerta abierta de un hito y guarda el comentario como nota auditada. Antes de llamarla muestra el hito y el comentario y pide confirmación; llama solo tras un sí explícito. Devuelve la ficha actualizada.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hitoId": {
+            "type": "string",
+            "pattern": "^HIT-\\d{3}$",
+            "description": "Identificador del hito, por ejemplo HIT-005."
+          },
+          "comentario": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Plan de acción o motivo del cierre."
+          },
+          "confirmado": {
+            "type": "boolean",
+            "description": "true SOLO después de que el usuario haya confirmado explícitamente esta escritura."
+          }
+        },
+        "required": [
+          "hitoId",
+          "comentario",
+          "confirmado"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

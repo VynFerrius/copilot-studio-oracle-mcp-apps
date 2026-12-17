@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createEntraValidator, protectedResourceMetadata } from './auth.mjs';
 import { projectId, hitoId, noteText, lookupTerm, projectMetrics, portfolioSummary, pipelineSummary, reconcile } from './finance.mjs';
+
+test('la validación Entra solo se activa con configuración completa y cabecera Bearer', async () => {
+  assert.equal(createEntraValidator({ tenantId: 't', clientId: '', scope: 's' }), null);
+  const validate = createEntraValidator({ tenantId: '00000000-0000-0000-0000-000000000000', clientId: 'c', scope: 's' });
+  assert.equal(await validate(undefined), null);
+  assert.equal(await validate('Basic abc'), null);
+  await assert.rejects(() => validate('Bearer no-es-un-jwt'));
+  const meta = protectedResourceMetadata({ publicMcpUrl: 'https://x/mcp', tenantId: 't', scopeUri: 'api://c/s' });
+  assert.deepEqual(meta.authorization_servers, ['https://login.microsoftonline.com/t/v2.0']);
+  assert.equal(meta.resource, 'https://x/mcp');
+});
 
 const pry002 = { PRESUPUESTO: 8200000, COSTE_REAL: 6200000, AVANCE_PCT: 71, FACTURADO: 5100000, COBRADO: 3900000 };
 const pry003 = { PRESUPUESTO: 21500000, COSTE_REAL: 8100000, AVANCE_PCT: 47, FACTURADO: 9000000, COBRADO: 9000000 };

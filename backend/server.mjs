@@ -3,11 +3,21 @@ import { timingSafeEqual } from 'node:crypto';
 import oracledb from 'oracledb';
 import { MERCADOS, projectId, hitoId, noteText, lookupTerm, projectMetrics, portfolioSummary, pipelineSummary, reconcile } from './finance.mjs';
 import { handleMcp } from './mcp.mjs';
+import { createEntraValidator, protectedResourceMetadata } from './auth.mjs';
 
 for (const name of ['DB_PASSWORD', 'DB_WRITER_PASSWORD', 'API_PASSWORD', 'DB_CONNECT_STRING']) {
   if (!process.env[name]) throw new Error(`Falta ${name}`);
 }
 const expected = Buffer.from(process.env.API_PASSWORD);
+// Optional: Microsoft Entra ID (used by Copilot Cowork plugins, which don't support API keys).
+const entraConfig = {
+  tenantId: process.env.ENTRA_TENANT_ID, clientId: process.env.ENTRA_CLIENT_ID, scope: process.env.ENTRA_SCOPE,
+  extraAudience: process.env.ENTRA_SSO_APP_ID_URI,
+};
+const validateEntra = createEntraValidator(entraConfig);
+const publicMcpUrl = process.env.PUBLIC_MCP_URL;
+const metadataPath = '/.well-known/oauth-protected-resource/mcp';
+const scopeUri = `${entraConfig.extraAudience || `api://${entraConfig.clientId}`}/${entraConfig.scope}`;
 const pool = await oracledb.createPool({
   user: 'FIN_READER', password: process.env.DB_PASSWORD,
   connectString: process.env.DB_CONNECT_STRING, poolMin: 1, poolMax: 4, poolTimeout: 30,
@@ -119,7 +129,8 @@ export async function pipeline(mercado) {
   return { vista: 'pipeline', ...meta(), mercado: mercado ?? null, resumen: pipelineSummary(oportunidades), oportunidades, proyectos };
 }
 
-export async function write(action, args) {
+export async function write(action, args, principal) {
+  const author = principal?.kind === 'entra' ? `${principal.name} (Cowork)` : AUTHOR;
   const connection = await writerPool.getConnection();
   connection.callTimeout = 15000;
   try {
@@ -128,7 +139,7 @@ export async function write(action, args) {
       id = projectId(args.proyectoId);
       const texto = noteText(args.texto);
       const r = await connection.execute(`INSERT INTO FIN_OP.NOTAS (PROYECTO_ID, TIPO, TEXTO, AUTOR)
-        SELECT PROYECTO_ID, 'NOTA', :texto, :autor FROM FIN_OP.PROYECTOS WHERE PROYECTO_ID = :id`, { texto, autor: AUTHOR, id });
+        SELECT PROYECTO_ID, 'NOTA', :texto, :autor FROM FIN_OP.PROYECTOS WHERE PROYECTO_ID = :id`, { texto, autor: author, id });
       if (r.rowsAffected !== 1) fail(404, 'Proyecto no encontrado.');
     } else if (action === 'resolver') {
       const hito = hitoId(args.hitoId);
@@ -141,7 +152,7 @@ export async function write(action, args) {
         WHERE HITO_ID = :hito AND REVISION = 'SI'`, { hito });
       if (u.rowsAffected !== 1) fail(409, 'Ese hito no tiene ninguna alerta abierta.');
       await connection.execute(`INSERT INTO FIN_OP.NOTAS (PROYECTO_ID, HITO_ID, TIPO, TEXTO, AUTOR)
-        VALUES (:id, :hito, 'ALERTA_RESUELTA', :texto, :autor)`, { id, hito, texto, autor: AUTHOR });
+        VALUES (:id, :hito, 'ALERTA_RESUELTA', :texto, :autor)`, { id, hito, texto, autor: author });
     } else {
       fail(400, 'Operación de escritura no soportada.');
     }
@@ -162,18 +173,41 @@ const restRoutes = {
   '/pipeline': url => pipeline(url.searchParams.get('mercado') || undefined),
 };
 
+async function authenticate(req) {
+  const key = Buffer.from(String(req.headers['x-api-key'] ?? ''));
+  if (key.length === expected.length && timingSafeEqual(key, expected)) return { kind: 'apikey' };
+  if (validateEntra && req.headers.authorization) {
+    try { return await validateEntra(req.headers.authorization); }
+    catch (error) { console.warn(JSON.stringify({ event: 'entra_token_rejected', reason: error.code ?? error.message })); }
+  }
+  return null;
+}
+
 const server = http.createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  const auth = Buffer.from(String(req.headers['x-api-key'] ?? ''));
-  if (auth.length !== expected.length || !timingSafeEqual(auth, expected)) {
-    res.writeHead(401);
+  const path = new URL(req.url, 'http://localhost').pathname;
+  if (path === metadataPath && req.method === 'GET' && validateEntra && publicMcpUrl) {
+    return res.end(JSON.stringify(protectedResourceMetadata({ publicMcpUrl, tenantId: entraConfig.tenantId, scopeUri })));
+  }
+  const principal = await authenticate(req);
+  if (!principal) {
+    console.warn(JSON.stringify({ event: 'unauthenticated', method: req.method, path,
+      ua: String(req.headers['user-agent'] ?? '').slice(0, 120), bearer: /^Bearer\s/i.test(req.headers.authorization ?? '') }));
+    const challenge = validateEntra && publicMcpUrl
+      ? { 'WWW-Authenticate': `Bearer resource_metadata="${new URL(metadataPath, publicMcpUrl)}", scope="${scopeUri}"` } : {};
+    res.writeHead(401, challenge);
     return res.end(JSON.stringify({ error: 'Autenticacion requerida.' }));
   }
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/mcp') {
-    try { return await handleMcp(req, res, { health, negocio, proyecto, cliente, pipeline, write }); }
+    try {
+      return await handleMcp(req, res, {
+        health, negocio, proyecto, cliente, pipeline,
+        write: (action, args) => write(action, args, principal),
+      }, principal);
+    }
     catch (error) {
       console.error(JSON.stringify({ event: 'mcp_transport_failed', message: error.message }));
       if (!res.headersSent) res.writeHead(500);

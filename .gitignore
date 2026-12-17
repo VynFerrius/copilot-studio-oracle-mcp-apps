@@ -4,3 +4,6 @@ backend/ui/app.bundle.js
 *.clixml
 *.tar.gz
 .oracle-mcp-demo/
+cowork-plugin/env/.env.*
+!cowork-plugin/env/.env.dev.sample
+cowork-plugin/appPackage/build/

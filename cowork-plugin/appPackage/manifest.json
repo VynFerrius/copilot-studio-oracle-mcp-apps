@@ -1,0 +1,50 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.28/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.28",
+  "version": "1.1.0",
+  "id": "${{TEAMS_APP_ID}}",
+  "developer": {
+    "name": "Demo Oráculo (Microsoft SE)",
+    "websiteUrl": "https://github.com/VynFerrius/copilot-studio-oracle-mcp-apps",
+    "privacyUrl": "https://github.com/VynFerrius/copilot-studio-oracle-mcp-apps",
+    "termsOfUseUrl": "https://github.com/VynFerrius/copilot-studio-oracle-mcp-apps"
+  },
+  "name": {
+    "short": "Oracle",
+    "full": "Oracle · ERP de proyectos y Data Warehouse"
+  },
+  "description": {
+    "short": "Proyectos, clientes y pipeline en Oracle, con comités y alertas.",
+    "full": "Consulta en directo el ERP de proyectos y el Data Warehouse en Oracle (datos ficticios de demostración): estado del negocio, fichas de proyecto con tendencia de margen, cuentas de cliente y pipeline comercial. Prepara comités, reuniones de cuenta y revisiones de mercado, y permite resolver alertas de hitos o registrar notas con confirmación y auditoría con tu identidad."
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "accentColor": "#C74634",
+  "agentSkills": [
+    { "folder": "skills/comite-proyecto" },
+    { "folder": "skills/reunion-cuenta" },
+    { "folder": "skills/revision-mercado" },
+    { "folder": "skills/alertas-oracle" }
+  ],
+  "agentConnectors": [
+    {
+      "id": "oracle-negocio",
+      "displayName": "Oracle · ERP de proyectos y Data Warehouse",
+      "description": "Proyectos, hitos, facturación, clientes, oportunidades y cierres mensuales en Oracle. Lectura y dos escrituras auditadas (notas y resolución de alertas).",
+      "toolSource": {
+        "remoteMcpServer": {
+          "mcpServerUrl": "${{ORACLE_MCP_URL}}",
+          "mcpToolDescription": {
+            "file": "tools/oracle-business-tools.json"
+          },
+          "authorization": {
+            "type": "OAuthPluginVault",
+            "referenceId": "${{ORACLE_SSO_CONFIG_ID}}"
+          }
+        }
+      }
+    }
+  ]
+}

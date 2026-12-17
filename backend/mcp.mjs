@@ -46,8 +46,10 @@ function requireConfirmation(args) {
   }
 }
 
-export async function handleMcp(req, res, api) {
-  const server = new McpServer({ name: 'oracle-business', version: '3.0.0' });
+export async function handleMcp(req, res, api, principal) {
+  const server = new McpServer({ name: 'oracle-business', version: '3.1.0' });
+  const peek = req.headers['user-agent'] ?? 'n/a';
+  console.log(JSON.stringify({ event: 'mcp_request', ua: String(peek).slice(0, 80), auth: principal?.kind }));
   const tool = (name, description, inputSchema, annotations, fn) =>
     server.registerTool(name, { description, inputSchema, annotations, _meta: ui }, async args => {
       try { return success(await fn(args)); } catch (error) { return failure(name, error); }

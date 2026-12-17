@@ -110,6 +110,62 @@ cd backend; npm ci; npm test   # lógica de negocio y validaciones
 
 ---
 
+## 3B. Montarlo en Copilot Cowork (plugin)
+
+El mismo servidor MCP (misma VM, misma Oracle) se publica también como **plugin de Copilot Cowork**. La diferencia está en la conexión: Cowork no admite clave de API en conectores MCP, así que el plugin usa **inicio de sesión único con Microsoft Entra ID** (`OAuthPluginVault`). Cada usuario entra con su identidad y las escrituras quedan auditadas con su nombre. El servidor acepta las dos vías a la vez, así que el agente de Copilot Studio sigue funcionando igual con su clave.
+
+```mermaid
+flowchart LR
+    U[Usuario] --> CW[Copilot Cowork<br/>plugin + skills]
+    CW -- token Entra SSO<br/>token store de Microsoft 365 --> MCP[Servidor MCP]
+    CS[Copilot Studio] -- x-api-key --> MCP
+    MCP --> ORA[(Oracle)]
+```
+
+**Qué hay en [`cowork-plugin/`](cowork-plugin)**
+- [`appPackage/manifest.json`](cowork-plugin/appPackage/manifest.json): manifiesto v1.28 con `agentConnectors` (servidor MCP remoto + `OAuthPluginVault`) y `agentSkills`.
+- [`appPackage/skills/`](cowork-plugin/appPackage/skills): 4 skills orientadas a entregables (comité de proyecto, reunión de cuenta, revisión de mercado, alertas y notas).
+- [`appPackage/tools/oracle-business-tools.json`](cowork-plugin/appPackage/tools/oracle-business-tools.json): descripción de herramientas (obligatoria en v1.28).
+- [`m365agents.yml`](cowork-plugin/m365agents.yml): Agents Toolkit crea la app, registra el SSO de Entra, empaqueta, valida e instala.
+- En el servidor: [`backend/auth.mjs`](backend/auth.mjs) valida el token (emisor, tenant, audiencia, `azp` = token store, scope) y publica los metadatos RFC 9728 en `/.well-known/oauth-protected-resource/mcp`.
+
+### 3B.1 App de Entra que protege el servidor MCP
+1. Crea una app registration (un solo tenant) y expón un scope `oracle.access` (Application ID URI `api://<client-id>`). Token v2 (`requestedAccessTokenVersion: 2`).
+2. En **Expose an API → Add a client application**, preautoriza el token store de Microsoft 365: `ab3be6b7-f5df-413d-ac2d-abf1e3fd9c0b`.
+3. En **Authentication → Web**, añade la redirect URI `https://teams.microsoft.com/api/platform/v1.0/oAuthConsentRedirect`.
+
+### 3B.2 Registro de SSO, paquete e instalación
+```powershell
+cd cowork-plugin
+copy env\.env.dev.sample env\.env.dev   # rellena ENTRA_API_CLIENT_ID y ORACLE_MCP_URL
+npx @microsoft/m365agentstoolkit-cli auth login m365
+npx @microsoft/m365agentstoolkit-cli provision --env dev
+```
+`provision` devuelve `ORACLE_SSO_CONFIG_ID` (va en `referenceId`) y `ORACLE_SSO_APP_ID_URI` (`api://auth-.../<client-id>`).
+
+### 3B.3 Completar el SSO (imprescindible)
+1. Añade `ORACLE_SSO_APP_ID_URI` a los **identifierUris** de la app de Entra (desde el manifiesto de la app; el portal solo muestra la primera URI).
+2. En [Developer Portal](https://dev.teams.microsoft.com/tools) → **Microsoft Entra SSO client ID registration**, abre el registro y rellena **Scope** con `<ORACLE_SSO_APP_ID_URI>/oracle.access`. Agents Toolkit lo deja vacío y, sin él, Cowork muestra *Could not verify connection* y ni siquiera llama al servidor.
+3. Redespliega el servidor aceptando esa audiencia:
+```powershell
+./infra/02-desplegar.ps1 -ResourceGroup <rg> -Fqdn <fqdn> -UpdateOnly `
+  -EntraTenantId <tenant-id> -EntraClientId <client-id> -EntraSsoAppIdUri <ORACLE_SSO_APP_ID_URI>
+```
+
+### 3B.4 Publicarlo
+- **Solo para ti**: Cowork → *Sources & Skills* → *Plugins* → *Add* → *Upload* el `.zip` de `appPackage/build/`.
+- **Toda la organización**: Microsoft 365 admin center → *Agents* → *Tools* → *Registry* → *Upload*, y asígnalo a los usuarios. Aparece en *Discover* de Cowork.
+- Al abrir el plugin, pulsa *Retry* en la conexión si no aparece verificada; la primera vez cada usuario inicia sesión.
+
+> En Cowork no se pintan los paneles de MCP Apps: responde con texto y genera Word, PowerPoint, Excel o correos a partir de los datos de Oracle.
+
+**Prompts de prueba**
+- *Prepárame una presentación de 5 diapositivas para el comité del proyecto Ticketing de alta velocidad: situación económica, hitos retrasados, cruce con el cierre del Data Warehouse y 3 decisiones a pedir.*
+- *Saca de Oracle todos los proyectos con presupuesto, coste, margen y semáforo, y el pipeline ponderado por mercado, en un Excel con un gráfico de margen.*
+- *Resuelve la alerta del hito HIT-006.* (pide confirmación y queda auditado con tu nombre)
+
+---
+
 ## 4. Lecciones aprendidas
 
 | Problema | Causa | Solución |
